@@ -36,6 +36,10 @@ void AOscReceiverActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+/**
+ * ▶ 흐름 ②③ — 소켓을 열고 수신 스레드를 띄운다.
+ *   전체 데이터 흐름은 Docs/DATAFLOW.md 참고.
+ */
 bool AOscReceiverActor::StartReceiving()
 {
 	// ── 1) UDP 소켓 생성 ──
@@ -97,6 +101,12 @@ void AOscReceiverActor::StopReceiving()
 		TotalPacketsReceived, TotalParseFailures);
 }
 
+/**
+ * ▶ 흐름 ④⑥ — 패킷 도착 → 파싱(⑤ 위임) → 큐 적재.
+ *
+ *   ⚠️ 이 함수는 수신 스레드에서 실행된다. 액터를 건드리면 안 된다.
+ *   여기서 큐에 넣은 것을 게임 스레드(⑦)가 꺼내 적용한다.
+ */
 void AOscReceiverActor::HandleDataReceived(const FArrayReaderPtr& DataPtr, const FIPv4Endpoint& Endpoint)
 {
 	// ⚠️ 여기는 게임 스레드가 아니다. 헤더의 주석 참고.
@@ -133,6 +143,10 @@ void AOscReceiverActor::Tick(float DeltaSeconds)
 	ReportStats(DeltaSeconds);
 }
 
+/**
+ * ▶ 흐름 ⑦⑧ — 게임 스레드에서 큐를 비우고 주소별로 분기해 적용한다.
+ *   여기서부터는 액터를 안전하게 조작할 수 있다.
+ */
 void AOscReceiverActor::DrainMessageQueue()
 {
 	FOscMessage Message;

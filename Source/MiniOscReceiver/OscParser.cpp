@@ -20,6 +20,14 @@ FString FOscMessage::ToDebugString() const
 	return Result;
 }
 
+/**
+ * ▶ 흐름 ⑤ — 바이트 배열을 FOscMessage로 해석한다.
+ *
+ *   지켜야 할 세 규칙 (자세한 설명은 Docs/DATAFLOW.md):
+ *     1) 4바이트 정렬  — "/cube/pos"는 9글자지만 12바이트를 소비
+ *     2) 빅엔디안      — x86은 리틀엔디안이라 순서를 뒤집어야 함
+ *     3) float 재해석  — 값 변환이 아니라 같은 32비트를 다시 읽는 것
+ */
 bool FOscParser::ParseMessage(const uint8* Data, int32 Size, FOscMessage& OutMessage)
 {
 	if (Data == nullptr || Size <= 0)
