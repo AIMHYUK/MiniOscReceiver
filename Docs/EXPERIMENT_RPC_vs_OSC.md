@@ -85,20 +85,33 @@ RPC를 쓰려면 외부 데이터를 **일단 언리얼 서버로 들여오는 �
 
 ### C. 틱레이트를 바꿔가며 재측정
 
-PIE 중 콘솔(`~`)에서:
+> ⚠️ **`NetServerMaxTickRate`는 콘솔 변수가 아니다.** `UNetDriver`의 config 프로퍼티라서 콘솔(`~`)에 입력해도 바뀌지 않는다.
+
+**방법 1 — 액터 프로퍼티 (권장)**
+
+`RpcMotionActor` 디테일 패널의 **`Override Net Server Max Tick Rate`** 값을 바꾼다. `BeginPlay`에서 넷드라이버에 직접 적용된다. `0`이면 엔진 기본값을 그대로 쓴다.
 
 ```
-NetServerMaxTickRate 30     ← 기본값
-NetServerMaxTickRate 60
-NetServerMaxTickRate 120
+Send Hz                          : 120
+Override Net Server Max Tick Rate:  30  ← 이 값을 30 → 60 → 120 으로
 ```
 
-또는 `Config/DefaultEngine.ini`에 고정:
+PIE를 껐다 켜면 적용된다. 로그에서 확인할 수 있다.
+
+```
+LogTemp: Warning: [RPC] NetServerMaxTickRate 30 → 60 로 변경
+LogTemp: Warning: [RPC] 현재 NetServerMaxTickRate = 60  ← 클라이언트 수신 Hz는 이 값을 넘지 못한다 (송신 목표 120Hz)
+```
+
+**방법 2 — INI 고정**
 
 ```ini
+; Config/DefaultEngine.ini
 [/Script/OnlineSubsystemUtils.IpNetDriver]
 NetServerMaxTickRate=60
 ```
+
+프로젝트 전체에 적용되며 에디터 재시작이 필요하다.
 
 ## 결과 기록
 

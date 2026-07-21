@@ -3,6 +3,7 @@
 #include "ReceiveStatsComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/NetDriver.h"
 #include "Engine/World.h"
 
 ARpcMotionActor::ARpcMotionActor()
@@ -42,17 +43,38 @@ void ARpcMotionActor::BeginPlay()
 		SendHz,
 		bUseReliable ? TEXT("Reliable") : TEXT("Unreliable"));
 
-	if (HasAuthority())
+	if (!HasAuthority())
 	{
-		// 서버 전체 네트워크 틱레이트를 로그로 남겨둔다.
-		// 이 값이 클라이언트 수신 Hz의 상한이 된다.
-		if (const UWorld* World = GetWorld())
-		{
-			UE_LOG(LogTemp, Warning,
-				TEXT("[RPC] NetServerMaxTickRate = %.0f  ← 클라이언트 수신은 이 값을 넘지 못한다"),
-				World->GetWorldSettings() ? GEngine->GetMaxTickRate(0.f, false) : 0.f);
-		}
+		return;
 	}
+
+	// ── 서버 네트워크 틱레이트 확인 및 변경 ──
+	// NetServerMaxTickRate는 UNetDriver의 config 프로퍼티다.
+	// 콘솔 변수(CVar)가 아니므로 콘솔에 입력해도 바뀌지 않는다. 여기서 직접 다룬다.
+	UNetDriver* NetDriver = GetWorld() ? GetWorld()->GetNetDriver() : nullptr;
+
+	if (NetDriver == nullptr)
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[RPC] NetDriver가 없다 — 스탠드얼론으로 실행 중인 것 같다. "
+				 "Play 설정에서 Net Mode를 'Play As Listen Server', Players를 2로 두어야 측정이 된다."));
+		return;
+	}
+
+	// UE 5.6부터 NetServerMaxTickRate 직접 접근은 deprecated 되었다.
+	// 멤버가 private으로 바뀔 예정이라 접근자를 써야 다음 버전에서도 컴파일된다.
+	if (OverrideNetServerMaxTickRate > 0)
+	{
+		const int32 Previous = NetDriver->GetNetServerMaxTickRate();
+		NetDriver->SetNetServerMaxTickRate(OverrideNetServerMaxTickRate);
+
+		UE_LOG(LogTemp, Warning, TEXT("[RPC] NetServerMaxTickRate %d → %d 로 변경"),
+			Previous, OverrideNetServerMaxTickRate);
+	}
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("[RPC] 현재 NetServerMaxTickRate = %d  ← 클라이언트 수신 Hz는 이 값을 넘지 못한다 (송신 목표 %.0fHz)"),
+		NetDriver->GetNetServerMaxTickRate(), SendHz);
 }
 
 FVector ARpcMotionActor::ComputeLocation(float TimeSeconds) const

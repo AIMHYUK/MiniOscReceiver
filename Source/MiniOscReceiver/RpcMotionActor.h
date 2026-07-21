@@ -58,6 +58,18 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC")
 	float OrbitRadius = 300.f;
 
+	/**
+	 * 서버의 네트워크 틱레이트를 강제로 바꾼다. 0이면 엔진 기본값(보통 30)을 그대로 쓴다.
+	 *
+	 * NetServerMaxTickRate는 콘솔 변수가 아니라 UNetDriver의 config 프로퍼티라서
+	 * 콘솔에 입력해도 바뀌지 않는다. 실험 편의를 위해 여기서 직접 덮어쓴다.
+	 *
+	 * 이 값이 클라이언트 수신 Hz의 상한이 된다 — 그것을 확인하는 것이 이 실험의 목적이다.
+	 * 30 → 60 → 120 으로 바꿔가며 클라이언트 수신 Hz가 따라 오르는지 본다.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC", meta = (ClampMin = "0", ClampMax = "240"))
+	int32 OverrideNetServerMaxTickRate = 0;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "RPC")
 	TObjectPtr<UStaticMeshComponent> CubeMesh;
 
