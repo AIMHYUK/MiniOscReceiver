@@ -28,6 +28,13 @@ def main() -> None:
     parser.add_argument("--hz", type=float, default=60.0, help="초당 송신 횟수")
     parser.add_argument("--duration", type=float, default=30.0, help="송신 시간(초)")
     parser.add_argument("--radius", type=float, default=3.0, help="원 궤도 반지름(언리얼에서 PositionScale 배율이 곱해진다)")
+    parser.add_argument(
+        "--bones",
+        type=int,
+        default=1,
+        help="한 프레임에 보낼 본 개수. RPC 실험의 BoneCount와 맞추면 동등 비교가 된다. "
+             "초당 패킷 수 = bones × hz",
+    )
     args = parser.parse_args()
 
     client = SimpleUDPClient(args.ip, args.port)
@@ -35,7 +42,11 @@ def main() -> None:
     interval = 1.0 / args.hz
     total_frames = int(args.duration * args.hz)
 
-    print(f"송신 시작: {args.ip}:{args.port}  {args.hz}Hz  {args.duration}초 ({total_frames} 패킷 예정)")
+    packets_per_second = args.hz * (args.bones + 1)
+    print(
+        f"송신 시작: {args.ip}:{args.port}  {args.hz}Hz × 본 {args.bones}개  "
+        f"= 초당 {packets_per_second:.0f} 패킷  ({args.duration}초)"
+    )
 
     start = time.perf_counter()
     sent = 0
@@ -49,17 +60,29 @@ def main() -> None:
         y = math.sin(t * 2.0) * args.radius
         z = 1.5 + math.sin(t * 5.0) * 0.5
 
-        # 일련번호를 함께 보낸다 → 타입 태그가 ",fffi" 가 된다.
+        # ── 본 개수만큼 전송 ──
+        # 실제 모션캡처는 본 단위로 데이터가 온다. RPC 실험의 BoneCount와 같은 조건을 만든다.
+        #
+        # 일련번호는 연속된 정수가 되도록 frame*bones + bone 으로 만든다.
         # 수신 측이 번호가 건너뛴 것을 보고 유실을, 되돌아온 것을 보고 순서 역전을 판정한다.
         # UDP는 재전송도 순서 보장도 없으므로 둘 다 실제로 발생할 수 있다.
-        client.send_message("/cube/pos", [float(x), float(y), float(z), int(frame)])
+        for bone in range(args.bones):
+            seq = frame * args.bones + bone
+
+            # 0번 본만 큐브를 움직인다. 나머지는 부하를 만들기 위한 것이다.
+            address = "/cube/pos" if bone == 0 else f"/bone/{bone}/pos"
+
+            client.send_message(
+                address,
+                [float(x), float(y), float(z + bone * 0.02), int(seq)],
+            )
 
         # 페이셜 데이터는 위치와 다른 주소로 보낸다.
         blend_a = (math.sin(t * 3.0) + 1.0) * 0.5
         blend_b = (math.cos(t * 4.0) + 1.0) * 0.5
         client.send_message("/face/blend", [float(blend_a), float(blend_b)])
 
-        sent += 2
+        sent += args.bones + 1
 
         # 다음 송신 시각까지 대기.
         # time.sleep(interval) 로 고정 대기하면 처리 시간이 누적돼 실제 Hz가 낮아진다.

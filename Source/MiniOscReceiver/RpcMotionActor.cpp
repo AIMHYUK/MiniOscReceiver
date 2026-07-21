@@ -73,8 +73,8 @@ void ARpcMotionActor::BeginPlay()
 	}
 
 	UE_LOG(LogTemp, Warning,
-		TEXT("[RPC] 현재 NetServerMaxTickRate = %d  ← 클라이언트 수신 Hz는 이 값을 넘지 못한다 (송신 목표 %.0fHz)"),
-		NetDriver->GetNetServerMaxTickRate(), SendHz);
+		TEXT("[RPC] NetServerMaxTickRate=%d / 본 %d개 × %.0fHz = 초당 %.0f회 RPC 호출"),
+		NetDriver->GetNetServerMaxTickRate(), BoneCount, SendHz, BoneCount * SendHz);
 }
 
 FVector ARpcMotionActor::ComputeLocation(float TimeSeconds) const
@@ -107,21 +107,34 @@ void ARpcMotionActor::Tick(float DeltaSeconds)
 	{
 		TimeSinceLastSend -= SendInterval;
 
+		const FVector BaseLocation = ComputeLocation(GetWorld()->GetTimeSeconds());
+
+		// ── 본 개수만큼 전송한다 ──
+		// 실제 모션캡처는 본 단위로 데이터가 오므로, 한 프레임에 BoneCount 번 호출된다.
+		// 초당 호출 수 = BoneCount × SendHz 로 급격히 늘어난다.
+		for (int32 BoneIndex = 0; BoneIndex < BoneCount; ++BoneIndex)
+		{
+			// 일련번호를 연속된 정수로 만들어 유실 추적이 가능하게 한다.
+			const int32 GlobalSequence = SequenceCounter * BoneCount + BoneIndex;
+
+			// 본마다 조금씩 다른 위치를 준다 (같은 값이면 엔진이 최적화할 여지가 생김)
+			const FVector BoneLocation = BaseLocation + FVector(0.f, 0.f, BoneIndex * 2.f);
+
+			++AttemptedSends;
+
+			// 여기서 RPC를 "호출"하지만, 실제 네트워크 송신은 이 순간이 아니다.
+			// 엔진의 네트워크 틱에서 묶여 나간다.
+			if (bUseReliable)
+			{
+				MulticastMotionReliable(BoneIndex, BoneLocation, GlobalSequence);
+			}
+			else
+			{
+				MulticastMotionUnreliable(BoneIndex, BoneLocation, GlobalSequence);
+			}
+		}
+
 		++SequenceCounter;
-		++AttemptedSends;
-
-		const FVector Location = ComputeLocation(GetWorld()->GetTimeSeconds());
-
-		// 여기서 RPC를 "호출"하지만, 실제 네트워크 송신은 이 순간이 아니다.
-		// 엔진의 네트워크 틱에서 묶여 나가며, 그 빈도가 NetServerMaxTickRate다.
-		if (bUseReliable)
-		{
-			MulticastMotionReliable(Location, SequenceCounter);
-		}
-		else
-		{
-			MulticastMotionUnreliable(Location, SequenceCounter);
-		}
 	}
 
 	// ── 서버 측 송신 시도 빈도 리포트 ──
@@ -145,24 +158,27 @@ void ARpcMotionActor::Tick(float DeltaSeconds)
 	}
 }
 
-void ARpcMotionActor::MulticastMotionReliable_Implementation(FVector Location, int32 SequenceNumber)
+void ARpcMotionActor::MulticastMotionReliable_Implementation(int32 BoneIndex, FVector Location, int32 SequenceNumber)
 {
-	HandleMotion(Location, SequenceNumber);
+	HandleMotion(BoneIndex, Location, SequenceNumber);
 }
 
-void ARpcMotionActor::MulticastMotionUnreliable_Implementation(FVector Location, int32 SequenceNumber)
+void ARpcMotionActor::MulticastMotionUnreliable_Implementation(int32 BoneIndex, FVector Location, int32 SequenceNumber)
 {
-	HandleMotion(Location, SequenceNumber);
+	HandleMotion(BoneIndex, Location, SequenceNumber);
 }
 
-void ARpcMotionActor::HandleMotion(const FVector& Location, int32 SequenceNumber)
+void ARpcMotionActor::HandleMotion(int32 BoneIndex, const FVector& Location, int32 SequenceNumber)
 {
 	// Multicast RPC는 서버 자신에서도 즉시 실행된다.
 	// 서버의 호출은 네트워크를 타지 않으므로 계측에 포함하면 안 된다.
 	// (포함하면 항상 100% 수신으로 보여 실험이 무의미해진다)
 	if (HasAuthority())
 	{
-		SetActorLocation(Location);
+		if (BoneIndex == 0)
+		{
+			SetActorLocation(Location);
+		}
 		return;
 	}
 
@@ -173,5 +189,9 @@ void ARpcMotionActor::HandleMotion(const FVector& Location, int32 SequenceNumber
 		Stats->RecordApplied(SequenceNumber);
 	}
 
-	SetActorLocation(Location);
+	// 큐브는 0번 본만 따라간다. 나머지는 부하를 만들기 위한 것이다.
+	if (BoneIndex == 0)
+	{
+		SetActorLocation(Location);
+	}
 }

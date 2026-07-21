@@ -54,6 +54,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC")
 	bool bUseReliable = true;
 
+	/**
+	 * 한 프레임에 전송할 본 개수. 실제 모션캡처는 본 단위로 데이터가 온다.
+	 *
+	 * ── 이 값이 이 실험의 핵심 변수다 ──
+	 * 초당 RPC 호출 수 = BoneCount × SendHz
+	 *   본  1개 × 120Hz =    120 회/초   ← 여기서는 아무 문제도 없다
+	 *   본 50개 × 120Hz =  6,000 회/초
+	 *   본 100개 × 120Hz = 12,000 회/초  ← 대역폭·버퍼 한계에 걸리기 시작
+	 *
+	 * 언리얼의 기본 클라이언트 대역폭 상한(MaxClientRate)은 10~15KB/s 수준이다.
+	 * 본 개수를 올려가며 어디서 무너지는지 확인한다.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC", meta = (ClampMin = "1", ClampMax = "200"))
+	int32 BoneCount = 1;
+
 	/** 원 궤도 반지름(cm). send_osc.py 의 radius × PositionScale 과 맞추면 동일 조건이 된다. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC")
 	float OrbitRadius = 300.f;
@@ -80,14 +95,14 @@ protected:
 private:
 	/** 서버 → 모든 클라이언트. Reliable 버전. */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastMotionReliable(FVector Location, int32 SequenceNumber);
+	void MulticastMotionReliable(int32 BoneIndex, FVector Location, int32 SequenceNumber);
 
 	/** 서버 → 모든 클라이언트. Unreliable 버전. */
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastMotionUnreliable(FVector Location, int32 SequenceNumber);
+	void MulticastMotionUnreliable(int32 BoneIndex, FVector Location, int32 SequenceNumber);
 
 	/** 두 RPC의 공통 처리. */
-	void HandleMotion(const FVector& Location, int32 SequenceNumber);
+	void HandleMotion(int32 BoneIndex, const FVector& Location, int32 SequenceNumber);
 
 	/** 시간에 따른 원 궤도 위치. send_osc.py 와 같은 식을 쓴다. */
 	FVector ComputeLocation(float TimeSeconds) const;
