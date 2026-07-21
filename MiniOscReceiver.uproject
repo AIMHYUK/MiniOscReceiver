@@ -1,0 +1,16 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.6",
+	"Category": "",
+	"Description": "OSC 수신을 플러그인 없이 직접 구현한 학습용 프로젝트",
+	"Modules": [
+		{
+			"Name": "MiniOscReceiver",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"AdditionalDependencies": [
+				"Engine"
+			]
+		}
+	]
+}

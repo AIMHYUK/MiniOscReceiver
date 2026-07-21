@@ -1,0 +1,24 @@
+# Unreal Engine 생성물
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# IDE
+.vs/
+.idea/
+*.sln
+*.suo
+*.user
+*.VC.db
+*.VC.VC.opendb
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
