@@ -10,6 +10,7 @@
 
 class FSocket;
 class UStaticMeshComponent;
+class UReceiveStatsComponent;
 
 /**
  * UDP로 들어오는 OSC 메시지를 직접 수신·파싱해 큐브를 움직이는 액터.
@@ -57,13 +58,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "OSC")
 	int32 ReceiveBufferSize = 1 << 20;	// 1MB
 
-	/** 계측 로그 출력 주기(초). 0이면 출력하지 않는다. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "OSC|계측")
-	float StatsInterval = 1.f;
-
 	/** 움직일 대상 큐브. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "OSC")
 	TObjectPtr<UStaticMeshComponent> CubeMesh;
+
+	/**
+	 * 계측기. RPC 경로(ARpcMotionActor)와 **같은 컴포넌트**를 쓴다.
+	 * 서로 다른 방식으로 재면 비교 자체가 성립하지 않기 때문이다.
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "OSC")
+	TObjectPtr<UReceiveStatsComponent> Stats;
 
 private:
 	/** 소켓을 만들고 수신 스레드를 시작한다. 실패 시 false. */
@@ -92,9 +96,6 @@ private:
 	/** 게임 스레드에서 큐를 비우며 메시지를 실제로 적용한다. */
 	void DrainMessageQueue();
 
-	/** 계측값을 주기적으로 출력한다. */
-	void ReportStats(float DeltaSeconds);
-
 	// ── 런타임 상태 ──
 
 	FSocket* Socket = nullptr;
@@ -109,13 +110,4 @@ private:
 	 *   수신 스레드가 멈추면 커널 버퍼가 차서 패킷이 유실되므로 이 점이 중요하다.
 	 */
 	TQueue<FOscMessage, EQueueMode::Spsc> MessageQueue;
-
-	// ── 계측 ──
-	// 수신 스레드에서 증가시키므로 원자적 연산을 쓴다.
-	volatile int32 TotalPacketsReceived = 0;
-	volatile int32 TotalParseFailures = 0;
-
-	int32 LastReportedPackets = 0;
-	int32 AppliedSinceLastReport = 0;
-	float TimeSinceLastReport = 0.f;
 };

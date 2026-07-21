@@ -1,5 +1,6 @@
 #include "OscReceiverActor.h"
 
+#include "ReceiveStatsComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Common/UdpSocketBuilder.h"
 #include "Sockets.h"
@@ -15,6 +16,11 @@ AOscReceiverActor::AOscReceiverActor()
 	// 수신 데이터로 위치를 직접 덮어쓰므로 물리 시뮬레이션은 끈다.
 	CubeMesh->SetSimulatePhysics(false);
 	CubeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Stats = CreateDefaultSubobject<UReceiveStatsComponent>(TEXT("Stats"));
+	Stats->Label = TEXT("OSC");
+	Stats->DebugMessageKey = 1;
+	Stats->DebugColor = FColor::Cyan;
 }
 
 void AOscReceiverActor::BeginPlay()
@@ -97,8 +103,7 @@ void AOscReceiverActor::StopReceiving()
 		Socket = nullptr;
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[OSC] 수신 종료 (총 %d 패킷, 파싱 실패 %d)"),
-		TotalPacketsReceived, TotalParseFailures);
+	UE_LOG(LogTemp, Log, TEXT("[OSC] 수신 종료"));
 }
 
 /**
@@ -116,8 +121,11 @@ void AOscReceiverActor::HandleDataReceived(const FArrayReaderPtr& DataPtr, const
 		return;
 	}
 
-	// 원자적 증가. 게임 스레드가 동시에 읽으므로 일반 ++ 는 값이 깨질 수 있다.
-	FPlatformAtomics::InterlockedIncrement(&TotalPacketsReceived);
+	// 계측 컴포넌트가 내부에서 원자적 연산을 쓴다. (수신 스레드에서 호출되므로)
+	if (Stats != nullptr)
+	{
+		Stats->RecordReceived();
+	}
 
 	FOscMessage Message;
 	const bool bParsed = FOscParser::ParseMessage(
@@ -127,7 +135,10 @@ void AOscReceiverActor::HandleDataReceived(const FArrayReaderPtr& DataPtr, const
 
 	if (!bParsed)
 	{
-		FPlatformAtomics::InterlockedIncrement(&TotalParseFailures);
+		if (Stats != nullptr)
+		{
+			Stats->RecordFailure();
+		}
 		return;
 	}
 
@@ -139,8 +150,8 @@ void AOscReceiverActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	// 계측 리포트는 UReceiveStatsComponent 가 자체 Tick 에서 처리한다.
 	DrainMessageQueue();
-	ReportStats(DeltaSeconds);
 }
 
 /**
@@ -158,7 +169,14 @@ void AOscReceiverActor::DrainMessageQueue()
 	// 실시간 스트림에서는 오히려 정확하다.
 	while (MessageQueue.Dequeue(Message))
 	{
-		++AppliedSinceLastReport;
+		// 송신 측이 일련번호를 함께 보냈다면(",fffi") 유실·순서역전 추적에 쓴다.
+		// RPC 경로와 동일한 방식으로 재기 위한 것이다.
+		const int32 Sequence = (Message.Ints.Num() > 0) ? Message.Ints[0] : -1;
+
+		if (Stats != nullptr)
+		{
+			Stats->RecordApplied(Sequence);
+		}
 
 		// ── 주소별 분리 처리 ──
 		// 같은 포트로 들어오지만 주소 패턴에 따라 다른 처리로 분기한다.
@@ -184,40 +202,5 @@ void AOscReceiverActor::DrainMessageQueue()
 	}
 }
 
-void AOscReceiverActor::ReportStats(float DeltaSeconds)
-{
-	if (StatsInterval <= 0.f)
-	{
-		return;
-	}
-
-	TimeSinceLastReport += DeltaSeconds;
-	if (TimeSinceLastReport < StatsInterval)
-	{
-		return;
-	}
-
-	const int32 CurrentTotal = TotalPacketsReceived;
-	const int32 ReceivedInWindow = CurrentTotal - LastReportedPackets;
-
-	const float ReceiveHz = ReceivedInWindow / TimeSinceLastReport;
-	const float AppliedHz = AppliedSinceLastReport / TimeSinceLastReport;
-
-	UE_LOG(LogTemp, Log,
-		TEXT("[OSC][stats] 수신 %.1f Hz / 적용 %.1f Hz / 누적 %d 패킷 / 파싱실패 %d"),
-		ReceiveHz, AppliedHz, CurrentTotal, TotalParseFailures);
-
-	if (GEngine != nullptr)
-	{
-		GEngine->AddOnScreenDebugMessage(
-			/* Key */ 1,
-			/* TimeToDisplay */ StatsInterval + 0.1f,
-			FColor::Cyan,
-			FString::Printf(TEXT("OSC  수신 %.1f Hz | 적용 %.1f Hz | 누적 %d"),
-				ReceiveHz, AppliedHz, CurrentTotal));
-	}
-
-	LastReportedPackets = CurrentTotal;
-	AppliedSinceLastReport = 0;
-	TimeSinceLastReport = 0.f;
-}
+// 계측 출력은 UReceiveStatsComponent 로 옮겼다.
+// OSC와 RPC가 같은 방식으로 측정되어야 비교가 성립하기 때문이다.

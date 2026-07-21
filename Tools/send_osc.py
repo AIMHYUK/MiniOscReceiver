@@ -49,7 +49,10 @@ def main() -> None:
         y = math.sin(t * 2.0) * args.radius
         z = 1.5 + math.sin(t * 5.0) * 0.5
 
-        client.send_message("/cube/pos", [float(x), float(y), float(z)])
+        # 일련번호를 함께 보낸다 → 타입 태그가 ",fffi" 가 된다.
+        # 수신 측이 번호가 건너뛴 것을 보고 유실을, 되돌아온 것을 보고 순서 역전을 판정한다.
+        # UDP는 재전송도 순서 보장도 없으므로 둘 다 실제로 발생할 수 있다.
+        client.send_message("/cube/pos", [float(x), float(y), float(z), int(frame)])
 
         # 페이셜 데이터는 위치와 다른 주소로 보낸다.
         blend_a = (math.sin(t * 3.0) + 1.0) * 0.5

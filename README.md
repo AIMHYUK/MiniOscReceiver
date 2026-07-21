@@ -20,6 +20,8 @@ VRM4U (VMC Protocol)  →  UOSCServer  →  UDP 소켓 / 수신 스레드 / 바�
 > 면접에서 "OSC를 어떻게 구현했나요"라는 질문에 정확히 답하기 위한 프로젝트이기도 합니다. Stage On에서는 플러그인을 썼고, 그 내부가 궁금해서 따로 만들어봤다 — 이것이 사실 그대로입니다.
 
 > 📄 **[Docs/DATAFLOW.md](Docs/DATAFLOW.md)** — 파이썬이 보낸 숫자 하나가 큐브 위치가 되기까지 8단계를 추적한 문서입니다. 각 단계에서 어떤 함수가 무엇을 하고 왜 그 처리가 필요한지 정리했습니다. 코드의 `▶ 흐름 ④` 주석이 이 문서의 단계와 대응합니다.
+>
+> 🧪 **[Docs/EXPERIMENT_RPC_vs_OSC.md](Docs/EXPERIMENT_RPC_vs_OSC.md)** — 같은 데이터를 언리얼 RPC로 보냈을 때와 비교하는 실험입니다. "RPC가 느리다"가 아니라 **"RPC 경로는 `NetServerMaxTickRate`에 묶이고 OSC는 묶이지 않는다"** 를 수치로 확인하는 것이 목적입니다.
 
 ## 무엇을 직접 구현했나
 
