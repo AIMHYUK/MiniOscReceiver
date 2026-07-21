@@ -102,9 +102,15 @@ void UReceiveStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	// 한 프레임에 여러 개를 적용해도 보이는 것은 마지막 값 하나뿐이다.
 	const float EffectiveHz = FramesWithData / TimeSinceReport;
 
+	// ⚠️ 프레임레이트를 함께 봐야 해석이 된다.
+	// 실질 갱신 Hz는 절대 FPS를 넘을 수 없다. 프레임이 없으면 화면도 안 바뀌기 때문이다.
+	//   EffectiveHz ≈ FPS  → 프레임레이트가 상한 (네트워크는 병목이 아님)
+	//   EffectiveHz <  FPS → 데이터가 덜 오고 있다 (네트워크 쪽 문제)
+	const float FrameHz = FramesTotal / TimeSinceReport;
+
 	UE_LOG(LogTemp, Log,
-		TEXT("[%s] 수신 %.1f Hz / 적용 %.1f Hz / **실질갱신 %.1f Hz** / 평균버스트 %.2f / 최대버스트 %d / 프레임점유 %.0f%% / 유실 %d / 순서역전 %d / 실패 %d"),
-		*Label, ReceiveHz, AppliedHz, EffectiveHz, AvgBurst, MaxBurstInWindow, FrameCoverage,
+		TEXT("[%s] 수신 %.1f Hz / 실질갱신 %.1f Hz / FPS %.1f / 평균버스트 %.2f / 최대버스트 %d / 프레임점유 %.0f%% / 유실 %d / 순서역전 %d / 실패 %d"),
+		*Label, ReceiveHz, EffectiveHz, FrameHz, AvgBurst, MaxBurstInWindow, FrameCoverage,
 		TotalDropped, TotalOutOfOrder, TotalFailures);
 
 	if (GEngine != nullptr)
@@ -113,8 +119,8 @@ void UReceiveStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			DebugMessageKey,
 			ReportInterval + 0.1f,
 			DebugColor,
-			FString::Printf(TEXT("%-6s 수신 %6.1f | 실질갱신 %6.1f Hz | 버스트 평균 %.2f 최대 %d | 유실 %d"),
-				*Label, ReceiveHz, EffectiveHz, AvgBurst, MaxBurstInWindow, TotalDropped));
+			FString::Printf(TEXT("%-6s 수신 %6.1f | 갱신 %6.1f | FPS %5.1f | 버스트 %.2f | 유실 %d"),
+				*Label, ReceiveHz, EffectiveHz, FrameHz, AvgBurst, TotalDropped));
 	}
 
 	LastReportedReceived = CurrentReceived;
