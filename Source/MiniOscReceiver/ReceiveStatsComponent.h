@@ -60,6 +60,21 @@ public:
 	FColor DebugColor = FColor::Cyan;
 
 private:
+	/**
+	 * ── 왜 "프레임당 수신 개수"를 재는가 ──
+	 *
+	 * 초당 수신 개수만 보면 두 경로가 똑같이 나올 수 있다.
+	 * Reliable RPC는 개수를 보장하기 때문에, 네트워크 틱이 30Hz여도
+	 * 120개를 "한 틱에 4개씩 묶어서" 전부 전달한다.
+	 *
+	 *   균등 수신 :  ┃  ┃  ┃  ┃  ┃  ┃      → 프레임당 1개
+	 *   버스트    :  ┃┃┃┃        ┃┃┃┃      → 프레임당 4개, 실질 갱신은 30Hz
+	 *
+	 * 한 프레임에 4개를 적용해도 화면에는 마지막 값만 보인다.
+	 * 앞의 3개는 이미 지나간 자세라 버려지는 것과 같고, 이것이 "끊김"으로 체감된다.
+	 *
+	 * 따라서 실시간성을 보려면 개수가 아니라 **분포**를 재야 한다.
+	 */
 	// 수신 스레드에서 증가할 수 있으므로 원자적으로 다룬다.
 	volatile int32 TotalReceived = 0;
 	volatile int32 TotalFailures = 0;
@@ -69,6 +84,12 @@ private:
 	int32 TotalDropped = 0;		// 시퀀스 건너뜀
 	int32 TotalOutOfOrder = 0;	// 시퀀스 역전
 	int32 LastSequence = -1;
+
+	// ── 버스트 측정 (프레임 단위) ──
+	int32 AppliedThisFrame = 0;		// 이번 프레임에 적용된 개수
+	int32 MaxBurstInWindow = 0;		// 리포트 구간 내 최대 버스트
+	int32 FramesWithData = 0;		// 데이터가 하나라도 온 프레임 수
+	int32 FramesTotal = 0;			// 전체 프레임 수
 
 	// 직전 리포트 시점 스냅샷
 	int32 LastReportedReceived = 0;

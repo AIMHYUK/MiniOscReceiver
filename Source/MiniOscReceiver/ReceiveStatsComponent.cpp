@@ -23,6 +23,7 @@ void UReceiveStatsComponent::RecordApplied(int32 SequenceNumber)
 {
 	// 여기는 게임 스레드에서만 호출된다는 전제이므로 원자적 연산이 필요 없다.
 	++TotalApplied;
+	++AppliedThisFrame;	// 프레임 경계에서 TickComponent가 집계·리셋한다
 
 	if (SequenceNumber < 0)
 	{
@@ -56,6 +57,16 @@ void UReceiveStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// ── 직전 프레임의 버스트 집계 ──
+	// 컴포넌트 틱 순서에 따라 한 프레임 밀릴 수 있으나, 통계로 보면 영향이 없다.
+	++FramesTotal;
+	if (AppliedThisFrame > 0)
+	{
+		++FramesWithData;
+		MaxBurstInWindow = FMath::Max(MaxBurstInWindow, AppliedThisFrame);
+	}
+	AppliedThisFrame = 0;
+
 	if (ReportInterval <= 0.f)
 	{
 		return;
@@ -74,9 +85,27 @@ void UReceiveStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const float ReceiveHz = ReceivedDelta / TimeSinceReport;
 	const float AppliedHz = AppliedDelta / TimeSinceReport;
 
+	// ── 버스트 지표 ──
+	// 평균 버스트 = 데이터가 온 프레임에서 한 번에 몇 개씩 왔는가.
+	//   1.0 에 가까우면 균등하게 도착 (부드러움)
+	//   4.0 이면 4개씩 뭉쳐서 도착 → 화면에는 마지막 값만 보이므로 실질 갱신률은 1/4
+	const float AvgBurst = (FramesWithData > 0)
+		? static_cast<float>(AppliedDelta) / FramesWithData
+		: 0.f;
+
+	// 데이터가 하나라도 온 프레임의 비율. 낮을수록 띄엄띄엄 온다는 뜻.
+	const float FrameCoverage = (FramesTotal > 0)
+		? static_cast<float>(FramesWithData) / FramesTotal * 100.f
+		: 0.f;
+
+	// 실질 갱신률 — 화면에 실제로 반영되는 빈도.
+	// 한 프레임에 여러 개를 적용해도 보이는 것은 마지막 값 하나뿐이다.
+	const float EffectiveHz = FramesWithData / TimeSinceReport;
+
 	UE_LOG(LogTemp, Log,
-		TEXT("[%s] 수신 %.1f Hz / 적용 %.1f Hz / 누적 %d / 유실 %d / 순서역전 %d / 실패 %d"),
-		*Label, ReceiveHz, AppliedHz, CurrentReceived, TotalDropped, TotalOutOfOrder, TotalFailures);
+		TEXT("[%s] 수신 %.1f Hz / 적용 %.1f Hz / **실질갱신 %.1f Hz** / 평균버스트 %.2f / 최대버스트 %d / 프레임점유 %.0f%% / 유실 %d / 순서역전 %d / 실패 %d"),
+		*Label, ReceiveHz, AppliedHz, EffectiveHz, AvgBurst, MaxBurstInWindow, FrameCoverage,
+		TotalDropped, TotalOutOfOrder, TotalFailures);
 
 	if (GEngine != nullptr)
 	{
@@ -84,11 +113,14 @@ void UReceiveStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			DebugMessageKey,
 			ReportInterval + 0.1f,
 			DebugColor,
-			FString::Printf(TEXT("%-16s 수신 %6.1f Hz | 적용 %6.1f Hz | 유실 %d"),
-				*Label, ReceiveHz, AppliedHz, TotalDropped));
+			FString::Printf(TEXT("%-6s 수신 %6.1f | 실질갱신 %6.1f Hz | 버스트 평균 %.2f 최대 %d | 유실 %d"),
+				*Label, ReceiveHz, EffectiveHz, AvgBurst, MaxBurstInWindow, TotalDropped));
 	}
 
 	LastReportedReceived = CurrentReceived;
 	LastReportedApplied = TotalApplied;
+	MaxBurstInWindow = 0;
+	FramesWithData = 0;
+	FramesTotal = 0;
 	TimeSinceReport = 0.f;
 }
