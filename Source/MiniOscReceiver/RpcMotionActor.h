@@ -63,7 +63,14 @@ protected:
 	 *   본 50개 × 120Hz =  6,000 회/초
 	 *   본 100개 × 120Hz = 12,000 회/초  ← 대역폭·버퍼 한계에 걸리기 시작
 	 *
-	 * 언리얼의 기본 클라이언트 대역폭 상한(MaxClientRate)은 10~15KB/s 수준이다.
+	 * ⚠️ 정정 (2026-09-05) — 위 "10~15KB/s"는 **틀렸다.** 구버전 값이다.
+	 * UE 5.6의 실제 기본값은 100,000 B/s 다.
+	 *   Engine/Config/BaseEngine.ini:1747-1769
+	 *     ConfiguredInternetSpeed=100000 / ConfiguredLanSpeed=100000
+	 *     MaxClientRate=100000 / MaxInternetClientRate=100000
+	 * 그리고 헤더 오버헤드 때문에 그 중 약 92%만 페이로드로 쓸 수 있다.
+	 * (Docs/EXPERIMENT_WAN_RPC.md 5단계에서 상한을 바꿔가며 실측)
+	 *
 	 * 본 개수를 올려가며 어디서 무너지는지 확인한다.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RPC", meta = (ClampMin = "1", ClampMax = "200"))
