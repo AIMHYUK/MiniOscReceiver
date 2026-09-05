@@ -42,7 +42,7 @@ def main() -> None:
     p.add_argument("--label", default="수신기")
     p.add_argument("--iface", default="0.0.0.0",
                    help="이 랜카드로 그룹에 가입한다. 랜카드가 여럿이면 그 PC의 랜 IP를 준다 "
-                        "(예: 192.168.45.23). 기본값은 OS가 고르게 둔다")
+                        "(예: <PC의 LAN IP>). 기본값은 OS가 고르게 둔다")
     p.add_argument("--duration", type=float, default=12.0)
     p.add_argument("--report", type=float, default=1.0, help="중간 보고 주기(초)")
     p.add_argument("--expect", type=int, default=0,

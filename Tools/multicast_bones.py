@@ -158,7 +158,7 @@ def main() -> None:
     p.add_argument("--ttl", type=int, default=1, help="1이면 같은 서브넷 밖으로 안 나간다")
     p.add_argument("--iface", default=None,
                    help="이 랜카드로 내보낸다. 랜카드가 여럿이면 이 PC의 랜 IP를 준다 "
-                        "(예: 192.168.45.10). 안 주면 OS가 고른다 — Hamachi 같은 VPN이 "
+                        "(예: <PC의 LAN IP>). 안 주면 OS가 고른다 — Hamachi 같은 VPN이 "
                         "있으면 엉뚱한 곳으로 나갈 수 있다")
     p.add_argument("--size-only", action="store_true", help="보내지 않고 크기만 계산")
     p.add_argument("--dont-fragment", action="store_true",

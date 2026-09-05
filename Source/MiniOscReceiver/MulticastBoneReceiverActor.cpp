@@ -50,7 +50,7 @@ void AMulticastBoneReceiverActor::ApplyCommandLineOverrides()
 	// 에디터가 없으면 프로퍼티를 손으로 못 고치고, 이 값들은 config도 아니라
 	// ini로도 안 들어온다. 그래서 커맨드라인으로 받는다.
 	//
-	//   MiniOscReceiver.exe -game -mcgroup=224.0.0.1 -mciface=192.168.45.43
+	//   MiniOscReceiver.exe -game -mcgroup=224.0.0.1 -mciface=192.168.0.10
 	//
 	// ⚠️ 239.x 는 공유기가 IGMP 스누핑으로 유선↔무선 구간을 걸러내는 일이 흔하다.
 	//    실제 회선 시험에서는 링크로컬 대역인 224.0.0.1 을 쓴다.
