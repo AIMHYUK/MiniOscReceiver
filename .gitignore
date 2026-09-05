@@ -5,8 +5,12 @@ DerivedDataCache/
 Intermediate/
 Saved/
 
+# 패키징 산출물 (900MB 규모 — 배포용이지 소스가 아니다)
+Packaged/
+
 # IDE
 .vs/
+.vsconfig
 .idea/
 *.sln
 *.suo
