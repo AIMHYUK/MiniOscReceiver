@@ -133,6 +133,7 @@ bool AMulticastBoneReceiverActor::StartReceiving()
 	int32 GrantedBuffer = 0;
 	Socket->SetReceiveBufferSize(ReceiveBufferSize, GrantedBuffer);
 
+	// Wait의 최대 대기 시간(고정 간격 폴링 아님). 패킷이 오면 즉시 깨어난다. OscReceiverActor.cpp 주석 참고.
 	const FTimespan PollingInterval = FTimespan::FromMilliseconds(1);
 	Receiver = new FUdpSocketReceiver(Socket, PollingInterval, TEXT("MulticastBoneThread"));
 	Receiver->OnDataReceived().BindUObject(this, &AMulticastBoneReceiverActor::HandleDataReceived);

@@ -67,11 +67,12 @@ bool AOscReceiverActor::StartReceiving()
 
 	// ── 2) 수신 전용 스레드 시작 ──
 	// FUdpSocketReceiver는 내부에 FRunnable 스레드를 만들어
-	// 소켓을 폴링하다가 데이터가 오면 델리게이트를 호출한다.
+	// Socket->Wait(WaitForRead)로 데이터를 기다리다가, 오면 쌓인 패킷을 모두 읽어
+	// 패킷마다 델리게이트를 호출한다.
 	//
-	// 두 번째 인자는 폴링 대기 시간이다.
-	// 너무 길면 수신 반응이 느려지고, 너무 짧으면 CPU를 낭비한다.
-	// 1ms는 60~120Hz 스트림을 놓치지 않으면서 부하도 크지 않은 값이다.
+	// 두 번째 인자는 Wait의 최대 대기 시간이다(고정 간격 폴링이 아님).
+	// 데이터가 오면 즉시 깨어나므로 수신 지연과는 무관하고,
+	// 데이터가 없을 때 종료(Stop) 플래그를 확인하는 주기가 된다. 길수록 종료 반응만 늦어진다.
 	const FTimespan PollingInterval = FTimespan::FromMilliseconds(1);
 
 	Receiver = new FUdpSocketReceiver(Socket, PollingInterval, TEXT("MiniOscReceiverThread"));

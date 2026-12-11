@@ -158,6 +158,7 @@ bool AMulticastBoneRelayActor::StartRelay()
 	Destination->SetIp(Out.Value);
 	Destination->SetPort(OutPort);
 
+	// Wait의 최대 대기 시간(고정 간격 폴링 아님). 패킷이 오면 즉시 깨어난다. OscReceiverActor.cpp 주석 참고.
 	const FTimespan PollingInterval = FTimespan::FromMilliseconds(1);
 	Receiver = new FUdpSocketReceiver(InSocket, PollingInterval, TEXT("RelayInThread"));
 	Receiver->OnDataReceived().BindUObject(this, &AMulticastBoneRelayActor::HandleDataReceived);

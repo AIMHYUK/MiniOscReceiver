@@ -6,7 +6,7 @@
 ```mermaid
 flowchart TD
     A["① Python<br/>send_osc.py<br/>float → OSC 바이트"] -->|"UDP 패킷<br/>127.0.0.1:7000"| B["② OS 커널<br/>수신 버퍼에 적재"]
-    B --> C["③ 수신 스레드<br/>FUdpSocketReceiver<br/>1ms 폴링"]
+    B --> C["③ 수신 스레드<br/>FUdpSocketReceiver<br/>Wait 후 즉시 RecvFrom"]
     C --> D["④ HandleDataReceived<br/>⚠️ 게임 스레드 아님"]
     D --> E["⑤ FOscParser::ParseMessage<br/>바이트 → FOscMessage"]
     E --> F["⑥ MessageQueue.Enqueue<br/>SPSC 락프리 큐"]
@@ -53,7 +53,7 @@ flowchart TD
 
 이 버퍼가 작으면, 애플리케이션이 꺼내가기 전에 버퍼가 가득 차서 **커널이 패킷을 조용히 버립니다.** UDP는 재전송이 없으므로 그대로 유실입니다. 초당 수백 개가 몰리는 모션 데이터에서는 이 값이 중요합니다.
 
-## ③ 수신 스레드가 소켓을 폴링한다
+## ③ 수신 스레드가 소켓을 기다렸다가 읽는다
 
 **파일**: `OscReceiverActor.cpp` → `StartReceiving()`
 
@@ -63,13 +63,13 @@ Receiver = new FUdpSocketReceiver(Socket, PollingInterval, TEXT("MiniOscReceiver
 Receiver->Start();
 ```
 
-`FUdpSocketReceiver`는 내부에 **전용 스레드**(`FRunnable`)를 만들어 1ms마다 소켓을 확인합니다.
+`FUdpSocketReceiver`는 내부에 **전용 스레드**(`FRunnable`)를 만들고, `Socket->Wait(WaitForRead, 1ms)`로 소켓이 읽을 수 있게 될 때까지 기다립니다. 패킷이 오면 **즉시 깨어나** 쌓인 것을 `RecvFrom`으로 모두 읽습니다(UE 5.6 `Common/UdpSocketReceiver.h`).
 
 **왜 별도 스레드인가?**
 게임 스레드에서 소켓을 읽으면, 데이터가 올 때까지 기다리는 동안 게임 전체가 멈춥니다. 논블로킹으로 해도 프레임당 한 번(≈16ms)만 확인하게 되므로, 그 사이 도착한 패킷들이 버퍼에 쌓이다 넘칩니다.
 
-**왜 하필 1ms인가?**
-너무 길면 수신 반응이 느려지고, 너무 짧으면 CPU를 낭비합니다. 1ms면 60~120Hz 스트림을 놓치지 않으면서 부하도 크지 않습니다.
+**1ms는 무엇인가?**
+고정 간격 폴링 주기가 아니라 `Wait`의 **최대 대기 시간**입니다. 데이터가 오면 1ms를 다 기다리지 않고 바로 깨어나므로 수신 지연과는 무관합니다. 데이터가 없을 때 스레드가 종료(Stop) 플래그를 확인하는 주기라서, 값을 키우면 종료 반응만 늦어집니다.
 
 ## ④ 델리게이트가 호출된다 — ⚠️ 여기가 가장 중요
 
@@ -271,7 +271,7 @@ PIE를 멈춰도 스레드와 소켓은 자동 정리되지 않습니다. `EndPl
 그리고 이렇게 이어가면 됩니다.
 
 1. **UDP 소켓을 논블로킹·재사용 옵션으로 열고**, 수신 버퍼를 크게 잡아 커널 단계 유실을 줄였다
-2. **전용 스레드에서 1ms 폴링**한다. 게임 스레드에서 읽으면 프레임당 한 번밖에 못 봐서 버퍼가 넘친다
+2. **전용 스레드가 `Wait`로 기다리다 패킷이 오면 즉시 읽는다.** 게임 스레드에서 읽으면 프레임당 한 번밖에 못 봐서 버퍼가 넘친다
 3. **바이트를 직접 파싱**한다. 4바이트 정렬, 빅엔디안, float 비트 재해석 — 이 셋이 핵심이고 경계 검사를 매번 넣었다
 4. **수신 스레드에서 액터를 건드리면 안 된다.** UObject가 스레드 세이프하지 않아 데이터 레이스와 GC 크래시가 난다. SPSC 락프리 큐로 게임 스레드에 넘긴다
 5. **게임 스레드에서 큐를 전부 비운다.** 하나씩 꺼내면 지연이 누적된다

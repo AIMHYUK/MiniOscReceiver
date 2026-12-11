@@ -34,7 +34,7 @@ VRM4U (VMC Protocol)  →  UOSCServer  →  UDP 소켓 / 수신 스레드 / 바�
 | 계층 | 플러그인이 하던 일 | 이 프로젝트의 구현 |
 |---|---|---|
 | 소켓 | 내부에서 생성·바인딩 | `FUdpSocketBuilder`로 직접 생성, 논블로킹·재사용·버퍼 크기 설정 |
-| 스레드 | 내부 수신 스레드 | `FUdpSocketReceiver` + 1ms 폴링, 수명 직접 관리 |
+| 스레드 | 내부 수신 스레드 | `FUdpSocketReceiver`(Wait 최대 1ms, 도착 즉시 읽음), 수명 직접 관리 |
 | 파싱 | `FOSCMessage`로 완성해서 전달 | 바이트 배열에서 주소·타입태그·인자를 직접 해석 |
 | 스레드 안전 | 내부 처리 | SPSC 큐로 게임 스레드에 마샬링 |
 
